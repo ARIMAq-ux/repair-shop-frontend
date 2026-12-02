@@ -1,62 +1,38 @@
-import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
-import { validateRegisterForm, hasErrors } from "../validation/authValidation";
+import { useFormik } from "formik";
+import { registerSchema } from "../validation/authValidation";
 
 function RegisterPage() {
   const { isAuthenticated, signUp } = useAuth();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+
+  const formik = useFormik({
+    initialValues: {
+      username: "",
+      password: "",
+      passwordConfirm: "",
+    },
+    validationSchema: registerSchema,
+    onSubmit: async (values) => {
+      formik.setSubmitting(true);
+      try {
+        await signUp(values.username.trim(), values.password);
+        formik.resetForm();
+      } catch (err) {
+        formik.setFormError(err.message || "Не удалось зарегистрироваться");
+        formik.setSubmitting(false);
+      }
+    },
+  });
 
   // Уже авторизованный пользователь не должен видеть форму регистрации.
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
   }
 
-  // Меняет значение поля и сразу убирает его ошибку (и общую ошибку сервера),
-  // чтобы сообщения не «висели», пока пользователь исправляет ввод.
-  const handleChange = (setter, field) => (event) => {
-    setter(event.target.value);
-    setError("");
-    setFieldErrors((prev) => {
-      if (!prev[field]) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
+  const { values, errors, touched, handleSubmit, handleChange, handleBlur, isSubmitting } = formik;
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
-    // Защита от двойной отправки (Enter во время запроса).
-    if (loading) {
-      return;
-    }
-
-    setError("");
-
-    const errors = validateRegisterForm({ username, password, passwordConfirm });
-    setFieldErrors(errors);
-    if (hasErrors(errors)) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await signUp(username.trim(), password);
-    } catch (err) {
-      setError(err.message || "Не удалось зарегистрироваться");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const showError = (name) => Boolean(errors[name] && touched[name]);
 
   return (
     <div className="login-page">
@@ -64,18 +40,19 @@ function RegisterPage() {
         <h1>Регистрация</h1>
         <p className="login-subtitle">Учёт заявок на ремонт техники</p>
 
-        {error && <p className="error">{error}</p>}
+        {formik.formError && <p className="error">{formik.formError}</p>}
 
         <label>
           Имя пользователя
           <input
             name="username"
-            value={username}
-            onChange={handleChange(setUsername, "username")}
+            value={values.username}
+            onChange={handleChange}
+            onBlur={handleBlur}
             autoComplete="username"
-            disabled={loading}
+            disabled={isSubmitting}
           />
-          {fieldErrors.username && <span className="error">{fieldErrors.username}</span>}
+          {showError("username") && <span className="error">{errors.username}</span>}
         </label>
 
         <label>
@@ -83,12 +60,13 @@ function RegisterPage() {
           <input
             name="password"
             type="password"
-            value={password}
-            onChange={handleChange(setPassword, "password")}
+            value={values.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
             autoComplete="new-password"
-            disabled={loading}
+            disabled={isSubmitting}
           />
-          {fieldErrors.password && <span className="error">{fieldErrors.password}</span>}
+          {showError("password") && <span className="error">{errors.password}</span>}
         </label>
 
         <label>
@@ -96,18 +74,19 @@ function RegisterPage() {
           <input
             name="passwordConfirm"
             type="password"
-            value={passwordConfirm}
-            onChange={handleChange(setPasswordConfirm, "passwordConfirm")}
+            value={values.passwordConfirm}
+            onChange={handleChange}
+            onBlur={handleBlur}
             autoComplete="new-password"
-            disabled={loading}
+            disabled={isSubmitting}
           />
-          {fieldErrors.passwordConfirm && (
-            <span className="error">{fieldErrors.passwordConfirm}</span>
+          {showError("passwordConfirm") && (
+            <span className="error">{errors.passwordConfirm}</span>
           )}
         </label>
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Регистрация…" : "Зарегистрироваться"}
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Регистрация…" : "Зарегистрироваться"}
         </button>
 
         <p className="login-hint">
